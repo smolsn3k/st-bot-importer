@@ -446,3 +446,234 @@ body.bim-lock { overflow: hidden; }
 .bim-crop-zoom { flex: 1; min-width: 0; accent-color: var(--bim-accent); height: 32px; }
 .bim-crop-actions { width: 100%; justify-content: center; }
 .bim-crop-actions .bim-btn { flex: 1; }
+
+
+/* Mobile viewport and overflow fixes */
+#bim-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.bim-modal {
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.bim-head,
+.bim-foot {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.bim-body {
+    min-width: 0;
+    width: 100%;
+    overscroll-behavior-y: contain;
+}
+
+.bim-grid,
+.bim-card,
+.bim-card-top,
+.bim-info,
+.bim-field,
+.bim-bulk,
+.bim-row {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.bim-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+
+.bim-card,
+.bim-dup,
+.bim-dup-body,
+.bim-cmp,
+.bim-cmp-col {
+    overflow-wrap: anywhere;
+}
+
+.bim-card-top > * {
+    min-width: 0;
+}
+
+.bim-info {
+    overflow: hidden;
+}
+
+.bim-name,
+.bim-snippet {
+    max-width: 100%;
+}
+
+.bim-field > input,
+.bim-field > select,
+.bim-field .bim-extra-sel,
+.bim-chips,
+.bim-tag-input {
+    max-width: 100%;
+}
+
+.bim-foot .bim-btn {
+    min-width: 0;
+}
+
+@media (max-width: 700px) {
+    #bim-overlay {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+
+    .bim-modal {
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .bim-head {
+        padding-top: max(10px, env(safe-area-inset-top));
+        gap: 8px;
+    }
+
+    .bim-head > div:nth-child(2) {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .bim-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .bim-lang {
+        margin-left: auto;
+    }
+
+    .bim-body {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-x: hidden;
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .bim-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .bim-card {
+        width: 100%;
+        padding: 10px;
+    }
+
+    .bim-row {
+        flex-wrap: wrap;
+    }
+
+    .bim-bulk .bim-input {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .bim-foot {
+        gap: 8px;
+        padding: 9px 10px max(9px, env(safe-area-inset-bottom));
+    }
+
+    .bim-summary {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .bim-foot .bim-btn.primary {
+        flex: 1 1 100%;
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .bim-bar-wrap {
+        order: 3;
+    }
+
+    .bim-cmp-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .bim-cmp-col {
+        max-width: 100%;
+    }
+
+    .bim-crop-panel {
+        width: 100%;
+        max-width: 380px;
+        max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+    }
+}
+
+@media (max-width: 380px) {
+    .bim-avatar-wrap,
+    .bim-avatar {
+        width: 68px;
+    }
+
+    .bim-card-top {
+        gap: 9px;
+    }
+
+    .bim-logo {
+        width: 34px;
+        height: 34px;
+    }
+
+    .bim-close,
+    .bim-lang {
+        height: 36px;
+        min-width: 36px;
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+}
+
+@media (max-height: 520px) and (max-width: 900px) {
+    .bim-modal {
+        height: 100dvh;
+        max-height: 100dvh;
+    }
+
+    .bim-head {
+        padding-top: max(6px, env(safe-area-inset-top));
+        padding-bottom: 6px;
+    }
+
+    .bim-logo {
+        width: 30px;
+        height: 30px;
+    }
+
+    .bim-body {
+        gap: 8px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    .bim-foot {
+        padding-top: 6px;
+        padding-bottom: max(6px, env(safe-area-inset-bottom));
+    }
+}
