@@ -20,6 +20,109 @@ let worlds = [];
 let overlay = null;
 let escBound = false;
 
+let diagnosticErrors = [];
+let diagnosticsBound = false;
+
+function bindDiagnostics() {
+    if (diagnosticsBound) return;
+    diagnosticsBound = true;
+    window.addEventListener('error', event => {
+        diagnosticErrors.push({
+            type: 'error',
+            message: String(event.message || 'Unknown error'),
+            source: event.filename ? event.filename.split('/').slice(-2).join('/') : '',
+            line: event.lineno || 0,
+            column: event.colno || 0,
+        });
+        if (diagnosticErrors.length > 20) diagnosticErrors.shift();
+    });
+    window.addEventListener('unhandledrejection', event => {
+        const reason = event.reason;
+        diagnosticErrors.push({
+            type: 'unhandledrejection',
+            message: String(reason?.stack || reason?.message || reason || 'Unknown rejection').slice(0, 1200),
+        });
+        if (diagnosticErrors.length > 20) diagnosticErrors.shift();
+    });
+}
+
+function collectDiagnostics() {
+    const overlayEl = document.getElementById('bim-overlay');
+    const modalEl = overlayEl?.querySelector('.bim-modal');
+    const openButton = document.getElementById('bim_open');
+    const cssLinks = [...document.querySelectorAll('link[rel="stylesheet"]')]
+        .filter(link => /bot.?importer|style\.css/i.test(link.href))
+        .map(link => ({ href: link.href.split('?')[0], loaded: !!link.sheet }));
+    let overlayStyle = null;
+    let modalStyle = null;
+    try {
+        if (overlayEl) {
+            const s = getComputedStyle(overlayEl);
+            const r = overlayEl.getBoundingClientRect();
+            overlayStyle = {
+                display: s.display, position: s.position, zIndex: s.zIndex,
+                visibility: s.visibility, opacity: s.opacity, width: s.width, height: s.height,
+                rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+            };
+        }
+        if (modalEl) {
+            const s = getComputedStyle(modalEl);
+            const r = modalEl.getBoundingClientRect();
+            modalStyle = {
+                display: s.display, width: s.width, height: s.height,
+                maxWidth: s.maxWidth, maxHeight: s.maxHeight, overflow: s.overflow,
+                rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+            };
+        }
+    } catch (e) {
+        diagnosticErrors.push({ type: 'diagnostic-read-error', message: String(e) });
+    }
+    return {
+        extension: 'Bot Importer', version: '1.3.0', generatedAt: new Date().toISOString(),
+        page: location.origin + location.pathname,
+        viewport: {
+            innerWidth: window.innerWidth, innerHeight: window.innerHeight,
+            devicePixelRatio: window.devicePixelRatio, screenWidth: screen.width,
+            screenHeight: screen.height, userAgent: navigator.userAgent,
+        },
+        extensionDom: {
+            settingsHost: !!(document.getElementById('extensions_settings2') || document.getElementById('extensions_settings')),
+            settingsPanel: !!document.getElementById('bim_settings'),
+            openButton: !!openButton,
+            openButtonVisible: !!openButton && !!openButton.getClientRects().length,
+            characterImportButton: !!document.getElementById('bim_char_btn'),
+            extensionMenuButton: !!document.getElementById('bim_wand'),
+            overlayCreated: !!overlayEl,
+            overlayHasOpenClass: !!overlayEl?.classList.contains('open'),
+            bodyHasScrollLock: document.body.classList.contains('bim-lock'),
+            stagedCards: items.length, busy,
+        },
+        css: { matchingStylesheets: cssLinks, overlay: overlayStyle, modal: modalStyle },
+        recentErrors: diagnosticErrors.slice(-20),
+        note: 'This report excludes chat contents, character data, and API keys.',
+    };
+}
+
+async function copyDiagnostics() {
+    const report = JSON.stringify(collectDiagnostics(), null, 2);
+    try {
+        await navigator.clipboard.writeText(report);
+        toast('success', tr('Diagnostics copied to clipboard.'));
+    } catch {
+        const area = document.createElement('textarea');
+        area.value = report;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.append(area);
+        area.select();
+        const copied = document.execCommand('copy');
+        area.remove();
+        if (copied) toast('success', tr('Diagnostics copied to clipboard.'));
+        else window.prompt('Copy Bot Importer diagnostics:', report);
+    }
+}
+
 /* ---------- small utilities ---------- */
 
 function cfg() {
@@ -1028,6 +1131,7 @@ function mountSettings() {
             </div>
             <div class="inline-drawer-content">
                 <div id="bim_open" class="menu_button menu_button_icon"><i class="fa-solid fa-boxes-packing"></i><span>${tr('Open Bot Importer')}</span></div>
+                <div id="bim_diagnostics" class="menu_button menu_button_icon" role="button" tabindex="0"><i class="fa-solid fa-stethoscope"></i><span>${tr('Copy diagnostics')}</span></div>
                 <label class="bim-set">${tr('Language')}
                     <select id="bim_lang" class="text_pole">
                         <option value="auto">${tr('Automatic')}</option>
@@ -1052,6 +1156,14 @@ function mountSettings() {
         </div>`;
     host.append(wrap);
     wrap.querySelector('#bim_open').addEventListener('click', openModal);
+    const diagnosticsButton = wrap.querySelector('#bim_diagnostics');
+    diagnosticsButton.addEventListener('click', copyDiagnostics);
+    diagnosticsButton.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            copyDiagnostics();
+        }
+    });
     const bindRange = (id, valId, key) => wrap.querySelector(id).addEventListener('input', e => {
         cfg()[key] = Number(e.target.value);
         wrap.querySelector(valId).textContent = e.target.value;
@@ -1084,6 +1196,7 @@ function mountButtons() {
 }
 
 function init() {
+    bindDiagnostics();
     cfg();
     mountSettings();
     mountButtons();
