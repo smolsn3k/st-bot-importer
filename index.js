@@ -27,13 +27,20 @@ let diagnosticEvents = { pointerdown: 0, click: 0, openModalCalls: 0, lastOpenBu
 function bindDiagnostics() {
     if (diagnosticsBound) return;
     diagnosticsBound = true;
-    // Capture events before other SillyTavern extensions can stop propagation.
-    for (const type of ['pointerdown', 'click']) {
+    // Capture events on every Bot Importer entry point before other extensions can stop propagation.
+    diagnosticEvents.launcherEvents = [];
+    for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
         document.addEventListener(type, event => {
-            const target = event.target instanceof Element ? event.target.closest('#bim_open') : null;
+            const target = event.target instanceof Element
+                ? event.target.closest('#bim_open, #bim_char_btn, #bim_wand')
+                : null;
             if (!target) return;
-            diagnosticEvents[type]++;
-            diagnosticEvents.lastOpenButtonEvent = { type, time: new Date().toISOString(), trusted: event.isTrusted, target: target.id };
+            if (type === 'pointerdown' || type === 'click') diagnosticEvents[type] = (diagnosticEvents[type] || 0) + 1;
+            const record = { type, time: new Date().toISOString(), trusted: event.isTrusted, target: target.id,
+                tag: target.tagName, defaultPrevented: event.defaultPrevented, pointerType: event.pointerType || null };
+            diagnosticEvents.lastOpenButtonEvent = record;
+            diagnosticEvents.launcherEvents.push(record);
+            if (diagnosticEvents.launcherEvents.length > 30) diagnosticEvents.launcherEvents.shift();
         }, true);
     }
     window.addEventListener('error', event => {
@@ -101,8 +108,18 @@ function collectDiagnostics() {
             settingsPanel: !!document.getElementById('bim_settings'),
             openButton: !!openButton,
             openButtonVisible: !!openButton && !!openButton.getClientRects().length,
-            characterImportButton: !!document.getElementById('bim_char_btn'),
-            extensionMenuButton: !!document.getElementById('bim_wand'),
+            launchers: ['bim_open', 'bim_char_btn', 'bim_wand'].map(id => {
+                const el = document.getElementById(id);
+                if (!el) return { id, exists: false };
+                const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                const x = Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2));
+                const y = Math.max(0, Math.min(innerHeight - 1, r.top + r.height / 2));
+                const hit = document.elementFromPoint(x, y);
+                return { id, exists: true, tag: el.tagName,
+                    rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+                    display: s.display, visibility: s.visibility, pointerEvents: s.pointerEvents, zIndex: s.zIndex,
+                    centerHit: hit ? { tag: hit.tagName, id: hit.id, className: String(hit.className || '').slice(0, 120), insideLauncher: hit === el || el.contains(hit) } : null };
+            }),
             overlayCreated: !!overlayEl,
             overlayHasOpenClass: !!overlayEl?.classList.contains('open'),
             bodyHasScrollLock: document.body.classList.contains('bim-lock'),
@@ -1085,7 +1102,7 @@ function buildModal() {
 
 async function openModal() {
     diagnosticEvents.openModalCalls++;
-    diagnosticEvents.lastOpenAttempt = { time: new Date().toISOString(), stage: 'started' };
+    diagnosticEvents.lastOpenAttempt = { time: new Date().toISOString(), stage: 'started', source: new Error().stack?.split('\\n').slice(1,4) };
     try {
         if (!overlay) {
             diagnosticEvents.lastOpenAttempt.stage = 'building modal';
@@ -1156,7 +1173,8 @@ function mountSettings() {
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
-                <div id="bim_open" class="menu_button menu_button_icon"><i class="fa-solid fa-boxes-packing"></i><span>${tr('Open Bot Importer')}</span></div>
+                <div id="bim_open" class="menu_button menu_button_icon" role="button" tabindex="0"><i class="fa-solid fa-boxes-packing"></i><span>${tr('Open Bot Importer')}</span></div>
+                <div id="bim_force_open" class="menu_button menu_button_icon" role="button" tabindex="0"><i class="fa-solid fa-bug"></i><span>${tr('Test: open directly')}</span></div>
                 <div id="bim_diagnostics" class="menu_button menu_button_icon" role="button" tabindex="0"><i class="fa-solid fa-stethoscope"></i><span>${tr('Copy diagnostics')}</span></div>
                 <label class="bim-set">${tr('Language')}
                     <select id="bim_lang" class="text_pole">
@@ -1181,7 +1199,16 @@ function mountSettings() {
             </div>
         </div>`;
     host.append(wrap);
-    wrap.querySelector('#bim_open').addEventListener('click', openModal);
+    const openButton = wrap.querySelector('#bim_open');
+    openButton.addEventListener('click', openModal);
+    openButton.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openModal(); }
+    });
+    const forceOpenButton = wrap.querySelector('#bim_force_open');
+    forceOpenButton.addEventListener('click', () => { diagnosticEvents.forceOpenClicked = true; openModal(); });
+    forceOpenButton.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); diagnosticEvents.forceOpenClicked = true; openModal(); }
+    });
     const diagnosticsButton = wrap.querySelector('#bim_diagnostics');
     diagnosticsButton.addEventListener('click', copyDiagnostics);
     diagnosticsButton.addEventListener('keydown', event => {
