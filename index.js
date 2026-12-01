@@ -22,10 +22,20 @@ let escBound = false;
 
 let diagnosticErrors = [];
 let diagnosticsBound = false;
+let diagnosticEvents = { pointerdown: 0, click: 0, openModalCalls: 0, lastOpenButtonEvent: null, lastOpenAttempt: null };
 
 function bindDiagnostics() {
     if (diagnosticsBound) return;
     diagnosticsBound = true;
+    // Capture events before other SillyTavern extensions can stop propagation.
+    for (const type of ['pointerdown', 'click']) {
+        document.addEventListener(type, event => {
+            const target = event.target instanceof Element ? event.target.closest('#bim_open') : null;
+            if (!target) return;
+            diagnosticEvents[type]++;
+            diagnosticEvents.lastOpenButtonEvent = { type, time: new Date().toISOString(), trusted: event.isTrusted, target: target.id };
+        }, true);
+    }
     window.addEventListener('error', event => {
         diagnosticErrors.push({
             type: 'error',
@@ -85,6 +95,7 @@ function collectDiagnostics() {
             devicePixelRatio: window.devicePixelRatio, screenWidth: screen.width,
             screenHeight: screen.height, userAgent: navigator.userAgent,
         },
+        interaction: { ...diagnosticEvents },
         extensionDom: {
             settingsHost: !!(document.getElementById('extensions_settings2') || document.getElementById('extensions_settings')),
             settingsPanel: !!document.getElementById('bim_settings'),
@@ -1073,13 +1084,28 @@ function buildModal() {
 }
 
 async function openModal() {
-    if (!overlay) buildModal();
-    overlay.classList.add('open');
-    document.body.classList.add('bim-lock');
-    updateFooter();
-    if (els.ignoreChk) els.ignoreChk.checked = cfg().ignoreCardTags;
-    refreshTagList();
-    await refreshWorlds();
+    diagnosticEvents.openModalCalls++;
+    diagnosticEvents.lastOpenAttempt = { time: new Date().toISOString(), stage: 'started' };
+    try {
+        if (!overlay) {
+            diagnosticEvents.lastOpenAttempt.stage = 'building modal';
+            buildModal();
+        }
+        diagnosticEvents.lastOpenAttempt.stage = 'showing modal';
+        overlay.classList.add('open');
+        document.body.classList.add('bim-lock');
+        updateFooter();
+        if (els.ignoreChk) els.ignoreChk.checked = cfg().ignoreCardTags;
+        refreshTagList();
+        diagnosticEvents.lastOpenAttempt.stage = 'refreshing lorebooks';
+        await refreshWorlds();
+        diagnosticEvents.lastOpenAttempt.stage = 'completed';
+    } catch (error) {
+        diagnosticEvents.lastOpenAttempt.stage = 'failed';
+        diagnosticEvents.lastOpenAttempt.error = String(error?.stack || error?.message || error).slice(0, 1800);
+        diagnosticErrors.push({ type: 'openModal', message: diagnosticEvents.lastOpenAttempt.error });
+        toast('error', `Bot Importer: ${error?.message || error}`);
+    }
 }
 
 function closeModal() {
