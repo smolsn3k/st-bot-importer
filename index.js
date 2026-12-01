@@ -20,137 +20,6 @@ let worlds = [];
 let overlay = null;
 let escBound = false;
 
-let diagnosticErrors = [];
-let diagnosticsBound = false;
-let diagnosticEvents = { pointerdown: 0, click: 0, openModalCalls: 0, lastOpenButtonEvent: null, lastOpenAttempt: null };
-
-function bindDiagnostics() {
-    if (diagnosticsBound) return;
-    diagnosticsBound = true;
-    // Capture events on every Bot Importer entry point before other extensions can stop propagation.
-    diagnosticEvents.launcherEvents = [];
-    for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
-        document.addEventListener(type, event => {
-            const target = event.target instanceof Element
-                ? event.target.closest('#bim_open, #bim_char_btn, #bim_wand')
-                : null;
-            if (!target) return;
-            if (type === 'pointerdown' || type === 'click') diagnosticEvents[type] = (diagnosticEvents[type] || 0) + 1;
-            const record = { type, time: new Date().toISOString(), trusted: event.isTrusted, target: target.id,
-                tag: target.tagName, defaultPrevented: event.defaultPrevented, pointerType: event.pointerType || null };
-            diagnosticEvents.lastOpenButtonEvent = record;
-            diagnosticEvents.launcherEvents.push(record);
-            if (diagnosticEvents.launcherEvents.length > 30) diagnosticEvents.launcherEvents.shift();
-        }, true);
-    }
-    window.addEventListener('error', event => {
-        diagnosticErrors.push({
-            type: 'error',
-            message: String(event.message || 'Unknown error'),
-            source: event.filename ? event.filename.split('/').slice(-2).join('/') : '',
-            line: event.lineno || 0,
-            column: event.colno || 0,
-        });
-        if (diagnosticErrors.length > 20) diagnosticErrors.shift();
-    });
-    window.addEventListener('unhandledrejection', event => {
-        const reason = event.reason;
-        diagnosticErrors.push({
-            type: 'unhandledrejection',
-            message: String(reason?.stack || reason?.message || reason || 'Unknown rejection').slice(0, 1200),
-        });
-        if (diagnosticErrors.length > 20) diagnosticErrors.shift();
-    });
-}
-
-function collectDiagnostics() {
-    const overlayEl = document.getElementById('bim-overlay');
-    const modalEl = overlayEl?.querySelector('.bim-modal');
-    const openButton = document.getElementById('bim_open');
-    const cssLinks = [...document.querySelectorAll('link[rel="stylesheet"]')]
-        .filter(link => /bot.?importer|style\.css/i.test(link.href))
-        .map(link => ({ href: link.href.split('?')[0], loaded: !!link.sheet }));
-    let overlayStyle = null;
-    let modalStyle = null;
-    try {
-        if (overlayEl) {
-            const s = getComputedStyle(overlayEl);
-            const r = overlayEl.getBoundingClientRect();
-            overlayStyle = {
-                display: s.display, position: s.position, zIndex: s.zIndex,
-                visibility: s.visibility, opacity: s.opacity, width: s.width, height: s.height,
-                rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
-            };
-        }
-        if (modalEl) {
-            const s = getComputedStyle(modalEl);
-            const r = modalEl.getBoundingClientRect();
-            modalStyle = {
-                display: s.display, width: s.width, height: s.height,
-                maxWidth: s.maxWidth, maxHeight: s.maxHeight, overflow: s.overflow,
-                rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
-            };
-        }
-    } catch (e) {
-        diagnosticErrors.push({ type: 'diagnostic-read-error', message: String(e) });
-    }
-    return {
-        extension: 'Bot Importer', version: '1.3.0', generatedAt: new Date().toISOString(),
-        page: location.origin + location.pathname,
-        viewport: {
-            innerWidth: window.innerWidth, innerHeight: window.innerHeight,
-            devicePixelRatio: window.devicePixelRatio, screenWidth: screen.width,
-            screenHeight: screen.height, userAgent: navigator.userAgent,
-        },
-        interaction: { ...diagnosticEvents },
-        extensionDom: {
-            settingsHost: !!(document.getElementById('extensions_settings2') || document.getElementById('extensions_settings')),
-            settingsPanel: !!document.getElementById('bim_settings'),
-            openButton: !!openButton,
-            openButtonVisible: !!openButton && !!openButton.getClientRects().length,
-            launchers: ['bim_open', 'bim_char_btn', 'bim_wand'].map(id => {
-                const el = document.getElementById(id);
-                if (!el) return { id, exists: false };
-                const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-                const x = Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2));
-                const y = Math.max(0, Math.min(innerHeight - 1, r.top + r.height / 2));
-                const hit = document.elementFromPoint(x, y);
-                return { id, exists: true, tag: el.tagName,
-                    rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
-                    display: s.display, visibility: s.visibility, pointerEvents: s.pointerEvents, zIndex: s.zIndex,
-                    centerHit: hit ? { tag: hit.tagName, id: hit.id, className: String(hit.className || '').slice(0, 120), insideLauncher: hit === el || el.contains(hit) } : null };
-            }),
-            overlayCreated: !!overlayEl,
-            overlayHasOpenClass: !!overlayEl?.classList.contains('open'),
-            bodyHasScrollLock: document.body.classList.contains('bim-lock'),
-            stagedCards: items.length, busy,
-        },
-        css: { matchingStylesheets: cssLinks, overlay: overlayStyle, modal: modalStyle },
-        recentErrors: diagnosticErrors.slice(-20),
-        note: 'This report excludes chat contents, character data, and API keys.',
-    };
-}
-
-async function copyDiagnostics() {
-    const report = JSON.stringify(collectDiagnostics(), null, 2);
-    try {
-        await navigator.clipboard.writeText(report);
-        toast('success', tr('Diagnostics copied to clipboard.'));
-    } catch {
-        const area = document.createElement('textarea');
-        area.value = report;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        document.body.append(area);
-        area.select();
-        const copied = document.execCommand('copy');
-        area.remove();
-        if (copied) toast('success', tr('Diagnostics copied to clipboard.'));
-        else window.prompt('Copy Bot Importer diagnostics:', report);
-    }
-}
-
 /* ---------- small utilities ---------- */
 
 function cfg() {
@@ -184,7 +53,26 @@ function tp(key, n, vars = {}) {
     const forms = PL[key][lang] || PL[key].en;
     return forms[pluralIndex(lang, n)].replace(/\{(\w+)\}/g, (m, k) => (k === 'n' ? n : (vars[k] ?? m)));
 }
-const toast = (type, msg) => { try { window.toastr?.[type]?.(msg); } catch { /* ignore */ } };
+const toast = (type, msg) => {
+    try { window.toastr?.[type]?.(msg); } catch { /* ignore */ }
+    hoistToasts();
+};
+/** Anything in the browser's top layer paints over the page, so toasts must live inside it while a popover is open. */
+function hoistToasts() {
+    const host = [...document.querySelectorAll('[data-bim-top]')].reverse().find(e => e.matches(':popover-open'));
+    const box = document.getElementById('toast-container');
+    if (box && host && box.parentNode !== host) host.append(box);
+    else if (box && !host && box.parentNode !== document.body) document.body.append(box);
+}
+/** Puts an element in the top layer so no SillyTavern panel or theme z-index can cover it. */
+function showTop(el) {
+    el.setAttribute('data-bim-top', '');
+    try { if (el.showPopover && !el.matches(':popover-open')) { el.setAttribute('popover', 'manual'); el.showPopover(); } } catch { /* falls back to z-index */ }
+}
+function hideTop(el) {
+    try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* ignore */ }
+    hoistToasts();
+}
 const tick = () => new Promise(r => setTimeout(r, 0));
 const pct = x => `${Math.round(x * 100)}%`;
 const safeName = s => String(s).replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || 'card';
@@ -520,6 +408,7 @@ function openCropper(file) {
             function close(result) {
                 document.removeEventListener('keydown', onKey, true);
                 box.remove();
+                hoistToasts();
                 URL.revokeObjectURL(url);
                 cropOpen = false;
                 resolve(result);
@@ -535,6 +424,7 @@ function openCropper(file) {
 
             document.addEventListener('keydown', onKey, true);
             document.body.append(box);
+            showTop(box);
             reset();
         }
     });
@@ -1101,33 +991,20 @@ function buildModal() {
 }
 
 async function openModal() {
-    diagnosticEvents.openModalCalls++;
-    diagnosticEvents.lastOpenAttempt = { time: new Date().toISOString(), stage: 'started', source: new Error().stack?.split('\\n').slice(1,4) };
-    try {
-        if (!overlay) {
-            diagnosticEvents.lastOpenAttempt.stage = 'building modal';
-            buildModal();
-        }
-        diagnosticEvents.lastOpenAttempt.stage = 'showing modal';
-        overlay.classList.add('open');
-        document.body.classList.add('bim-lock');
-        updateFooter();
-        if (els.ignoreChk) els.ignoreChk.checked = cfg().ignoreCardTags;
-        refreshTagList();
-        diagnosticEvents.lastOpenAttempt.stage = 'refreshing lorebooks';
-        await refreshWorlds();
-        diagnosticEvents.lastOpenAttempt.stage = 'completed';
-    } catch (error) {
-        diagnosticEvents.lastOpenAttempt.stage = 'failed';
-        diagnosticEvents.lastOpenAttempt.error = String(error?.stack || error?.message || error).slice(0, 1800);
-        diagnosticErrors.push({ type: 'openModal', message: diagnosticEvents.lastOpenAttempt.error });
-        toast('error', `Bot Importer: ${error?.message || error}`);
-    }
+    if (!overlay) buildModal();
+    overlay.classList.add('open');
+    showTop(overlay);
+    document.body.classList.add('bim-lock');
+    updateFooter();
+    if (els.ignoreChk) els.ignoreChk.checked = cfg().ignoreCardTags;
+    refreshTagList();
+    await refreshWorlds();
 }
 
 function closeModal() {
     if (busy || !overlay) return;
     overlay.classList.remove('open');
+    hideTop(overlay);
     document.body.classList.remove('bim-lock');
 }
 
@@ -1142,6 +1019,7 @@ function switchLang() {
 /** Rebuilds every piece of UI text after a language change, keeping the staged cards. */
 function rebuildUI() {
     const wasOpen = !!overlay?.classList.contains('open');
+    if (overlay) hideTop(overlay);
     overlay?.remove();
     overlay = null;
     for (const k of Object.keys(els)) delete els[k];
@@ -1153,6 +1031,7 @@ function rebuildUI() {
     for (const it of items) els.grid.append(createCard(it));
     if (wasOpen) {
         overlay.classList.add('open');
+        showTop(overlay);
         document.body.classList.add('bim-lock');
     }
     refreshTagList();
@@ -1173,9 +1052,7 @@ function mountSettings() {
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
-                <div id="bim_open" class="menu_button menu_button_icon" role="button" tabindex="0"><i class="fa-solid fa-boxes-packing"></i><span>${tr('Open Bot Importer')}</span></div>
-                <div id="bim_force_open" class="menu_button menu_button_icon" role="button" tabindex="0"><i class="fa-solid fa-bug"></i><span>${tr('Test: open directly')}</span></div>
-                <div id="bim_diagnostics" class="menu_button menu_button_icon" role="button" tabindex="0"><i class="fa-solid fa-stethoscope"></i><span>${tr('Copy diagnostics')}</span></div>
+                <div id="bim_open" class="menu_button menu_button_icon"><i class="fa-solid fa-boxes-packing"></i><span>${tr('Open Bot Importer')}</span></div>
                 <label class="bim-set">${tr('Language')}
                     <select id="bim_lang" class="text_pole">
                         <option value="auto">${tr('Automatic')}</option>
@@ -1199,24 +1076,7 @@ function mountSettings() {
             </div>
         </div>`;
     host.append(wrap);
-    const openButton = wrap.querySelector('#bim_open');
-    openButton.addEventListener('click', openModal);
-    openButton.addEventListener('keydown', event => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openModal(); }
-    });
-    const forceOpenButton = wrap.querySelector('#bim_force_open');
-    forceOpenButton.addEventListener('click', () => { diagnosticEvents.forceOpenClicked = true; openModal(); });
-    forceOpenButton.addEventListener('keydown', event => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); diagnosticEvents.forceOpenClicked = true; openModal(); }
-    });
-    const diagnosticsButton = wrap.querySelector('#bim_diagnostics');
-    diagnosticsButton.addEventListener('click', copyDiagnostics);
-    diagnosticsButton.addEventListener('keydown', event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            copyDiagnostics();
-        }
-    });
+    wrap.querySelector('#bim_open').addEventListener('click', openModal);
     const bindRange = (id, valId, key) => wrap.querySelector(id).addEventListener('input', e => {
         cfg()[key] = Number(e.target.value);
         wrap.querySelector(valId).textContent = e.target.value;
@@ -1249,7 +1109,6 @@ function mountButtons() {
 }
 
 function init() {
-    bindDiagnostics();
     cfg();
     mountSettings();
     mountButtons();

@@ -3,7 +3,15 @@
 #bim-overlay {
     position: fixed;
     inset: 0;
-    z-index: 99990;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    overflow: hidden;
+    color: inherit;
+    z-index: 2147483000;
     display: none;
     align-items: center;
     justify-content: center;
@@ -29,11 +37,11 @@ body.bim-lock { overflow: hidden; }
     display: flex;
     flex-direction: column;
     width: min(1120px, 100%);
-    height: 92vh;
-    height: 92dvh;
+    height: 92%;
     border: 1px solid var(--bim-line);
     border-radius: 20px;
-    background: var(--bim-bg);
+    /* SmartThemeBlurTintColor is usually translucent, so stack it on a solid base */
+    background: linear-gradient(var(--bim-bg), var(--bim-bg)), #17171f;
     color: var(--bim-fg);
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
     overflow: hidden;
@@ -212,7 +220,7 @@ body.bim-lock { overflow: hidden; }
     height: 26px;
     border: 1px solid var(--bim-line);
     border-radius: 50%;
-    background: var(--bim-bg);
+    background: linear-gradient(var(--bim-bg), var(--bim-bg)), #17171f;
     color: inherit;
     cursor: pointer;
     font-size: 11px;
@@ -311,7 +319,7 @@ body.bim-lock { overflow: hidden; }
 /* Phones */
 @media (max-width: 700px) {
     #bim-overlay { padding: 0; }
-    .bim-modal { width: 100%; height: 100vh; height: 100dvh; border-radius: 0; border: 0; }
+    .bim-modal { width: 100%; height: 100%; border-radius: 0; border: 0; }
     .bim-head { padding: max(12px, env(safe-area-inset-top, 0px)) 14px 12px; }
     .bim-body { padding: 12px 12px; gap: 12px; }
     .bim-grid { grid-template-columns: 1fr; }
@@ -379,7 +387,7 @@ body.bim-lock { overflow: hidden; }
     height: 28px;
     border: 1px solid var(--bim-line);
     border-radius: 50%;
-    background: var(--bim-bg);
+    background: linear-gradient(var(--bim-bg), var(--bim-bg)), #17171f;
     color: inherit;
     cursor: pointer;
     font-size: 12px;
@@ -389,7 +397,15 @@ body.bim-lock { overflow: hidden; }
 #bim-crop {
     position: fixed;
     inset: 0;
-    z-index: 99995;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    overflow: hidden;
+    color: inherit;
+    z-index: 2147483001;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -415,7 +431,7 @@ body.bim-lock { overflow: hidden; }
     padding: 16px;
     border: 1px solid var(--bim-line);
     border-radius: 20px;
-    background: var(--bim-bg);
+    background: linear-gradient(var(--bim-bg), var(--bim-bg)), #17171f;
     color: var(--bim-fg);
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 }
@@ -447,53 +463,4 @@ body.bim-lock { overflow: hidden; }
 .bim-crop-actions { width: 100%; justify-content: center; }
 .bim-crop-actions .bim-btn { flex: 1; }
 
-/* Conservative mobile layout overrides; keep overlay visibility and stacking unchanged. */
-@media (max-width: 700px) {
-    .bim-modal {
-        width: 100%;
-        max-width: 100%;
-        height: 100vh;
-        height: 100dvh;
-        max-height: 100vh;
-        max-height: 100dvh;
-        min-width: 0;
-        border-radius: 0;
-    }
-
-    .bim-head,
-    .bim-foot {
-        flex: 0 0 auto;
-        min-width: 0;
-    }
-
-    .bim-head { gap: 8px; }
-    .bim-head > div:nth-child(2) { flex: 1; min-width: 0; }
-    .bim-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .bim-body {
-        flex: 1 1 auto;
-        min-height: 0;
-        min-width: 0;
-        overflow-x: hidden;
-    }
-
-    .bim-grid { grid-template-columns: minmax(0, 1fr); }
-    .bim-card,
-    .bim-card-top,
-    .bim-info,
-    .bim-bulk,
-    .bim-row { min-width: 0; max-width: 100%; }
-    .bim-card { overflow-wrap: anywhere; }
-    .bim-info { overflow: hidden; }
-    .bim-name { max-width: 100%; }
-
-    .bim-foot { gap: 8px; }
-    .bim-summary { flex: 1 1 100%; min-width: 0; }
-    .bim-foot .bim-btn.primary { flex: 1 1 100%; width: 100%; min-height: 44px; }
-}
-
-@media (max-width: 380px) {
-    .bim-avatar-wrap,
-    .bim-avatar { width: 68px; }
-    .bim-card-top { gap: 9px; }
-}
+#bim-overlay::backdrop, #bim-crop::backdrop { background: transparent; }
